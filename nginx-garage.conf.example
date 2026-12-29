@@ -1,0 +1,20 @@
+# À inclure dans le contexte http de Nginx
+log_format garage_json escape=json
+  '{"timestamp":"$time_iso8601","service":"garage-s3","client_ip":"$remote_addr",'
+  '"method":"$request_method","path":"$uri","status":$status}';
+
+server {
+    listen 8443 ssl;
+    ssl_certificate /etc/nginx/tls/garage.crt;
+    ssl_certificate_key /etc/nginx/tls/garage.key;
+    access_log /var/log/nginx/garage-access.json garage_json;
+    client_max_body_size 64m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3900;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+    }
+}

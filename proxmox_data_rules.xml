@@ -1,0 +1,10 @@
+<group name="local,proxmox,">
+  <rule id="100101" level="5" ignore="600">
+    <decoded_as>json</decoded_as>
+    <field name="service">^proxmox$</field>
+    <field name="node">^pve$</field>
+    <field name="vmid">^101$</field>
+    <status>^stopped$</status>
+    <description>Proxmox : le conteneur data (101) est arrêté sur pve.</description>
+  </rule>
+</group>

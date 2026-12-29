@@ -1,0 +1,14 @@
+[Unit]
+Description=Stockage objet Garage
+After=network.target
+
+[Service]
+User=garage
+Group=garage
+ExecStart=/usr/local/bin/garage server
+Restart=on-failure
+RestartSec=5
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

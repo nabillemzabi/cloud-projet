@@ -1,30 +1,58 @@
-# Cloud Project
+# Supervision d’un nuage privé avec Proxmox VE et Wazuh
 
-Projet de fin d'année : supervision et détection des menaces dans un nuage privé.
+Projet de fin d’année · EMSI · 5CIR1
 
-[Architecture](#architecture) · [État du dépôt](#état-du-dépôt) · [Collecte et détection](#collecte-et-détection) · [Validation](#validation)
+Comment détecter l’arrêt du serveur de stockage quand son propre agent ne peut plus envoyer de journaux ? Le SOC interroge Proxmox en parallèle de la collecte Nginx. Il peut ainsi distinguer un refus HTTP, un conteneur arrêté et une collecte interrompue.
 
-## Architecture
+~~~mermaid
+flowchart LR
+  subgraph PVE[Proxmox VE]
+    T[CT 100 · témoin]
+    subgraph D[CT 101 · data]
+      N[Nginx] --> G[Garage S3]
+      N -->|JSON| A[Agent Wazuh]
+    end
+    P[API Proxmox]
+  end
+  subgraph S[SOC · Ubuntu]
+    C[Collecteur Python] -->|status.json| M[Gestionnaire Wazuh]
+    M --> R[Alerte 100101]
+  end
+  U[Client S3] -->|HTTPS 8443| N
+  A -->|TCP 1514| M
+  C -->|HTTPS 8006 toutes les 30 s| P
+  P -->|États 100 et 101| C
+~~~
 
-L'environnement utilise deux machines virtuelles VMware : Proxmox-Lab et soc. Le stockage compatible S3 Garage fonctionne sur Proxmox. Wazuh collecte les journaux, et un programme Python interroge l'API Proxmox pour la supervision.
+## Essai local sans machine virtuelle
 
-- **Proxmox-Lab** : conteneur data avec Garage S3, nginx et l'agent Wazuh.
-- **soc** : manager Wazuh et collecteur Python des états Proxmox.
+Avec Python 3.11 ou plus récent, depuis la racine du dépôt, sans dépendance externe ni identifiant, exécuter les commandes suivantes.
 
-## État du dépôt
+~~~sh
+python test_collecte.py
+python test_labo.py
+python labo.py --bilan
+~~~
 
-Le dossier [collecte](collecte/) rassemble le collecteur Proxmox et ses unités systemd :
-collect.py interroge l'API Proxmox ; le service l'exécute et le timer le lance périodiquement.
+Le bilan HTML présente les résultats historiques. Les tests utilisent des données simulées. La [procédure de déploiement](INSTALLATION.md) décrit la lecture réelle par SSH et les contrôles à effectuer sur les machines.
 
-Les autres configurations, captures et images des VM ne sont pas encore ajoutées.
+## Résultats du laboratoire
 
-## Collecte et détection
-Dans le conteneur data, nginx journalise les accès à Garage S3 en JSON. L'agent Wazuh transmet ces journaux au manager sur soc.
+| Situation | Observation | Interprétation |
+|---|---|---|
+| Écriture S3 signée | HTTP 200 | Objet accepté dans pfa-lab |
+| Lecture anonyme | HTTP 403 et identifiant retrouvé sur le SOC | Transmission du journal confirmée |
+| CT 101 arrêté | Règle 100101, niveau 5 | Alerte enregistrée dans Wazuh |
+| CT 101 de nouveau actif | Deux relevés en marche | Reprise observée, règle 100102 à développer |
+| Relevé de plus de 120 secondes | État à vérifier dans le tableau local | Aucune conclusion sur la disponibilité du conteneur |
 
-Le manager lit aussi les états produits par le collecteur Proxmox. Une règle signale l'arrêt du conteneur data.
+## Composants
 
-## Validation
+- [Collecteur et minuteur](collecte/) pour les conteneurs 100 et 101.
+- [Garage](garage.toml.example), [service](garage.service) et [passerelle Nginx](nginx-garage.conf.example).
+- [Source de l’agent](agent-data.xml), [source du SOC](manager-soc.xml) et [règle 100101](proxmox_data_rules.xml).
+- [Tableau de bord local](labo.py) et tests [de collecte](test_collecte.py) et [de restitution](test_labo.py).
 
-Les vérifications réalisées comprennent la réception d'un événement Garage par Wazuh, l'interrogation de l'API Proxmox et le test d'une règle d'alerte sur l'arrêt du conteneur data.
+Les modèles de configuration sont reconstitués à partir des essais. Les valider sur les machines cibles avant utilisation. La stabilité prolongée, la gestion automatisée des incidents et le déploiement de la chaîne complète d’indexation restent à vérifier. Le poste du laboratoire disposait de 8 Go de mémoire vive.
 
-Une alerte a également été observée dans le journal du manager Wazuh.
+Les secrets, les données réelles et les images des machines restent hors du dépôt. Ne jamais joindre un jeton, une clé, un journal brut ou une capture non vérifiée à une demande d’assistance.
