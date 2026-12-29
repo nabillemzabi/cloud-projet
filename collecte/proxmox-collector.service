@@ -1,0 +1,12 @@
+[Unit]
+Description=Collecte des états des conteneurs Proxmox
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=soc
+Environment=HOME=/home/soc
+ExecStart=/usr/bin/python3 /home/soc/proxmox-collector/collect.py
+LogsDirectory=proxmox-collector
+StandardOutput=append:/var/log/proxmox-collector/status.json
+StandardError=journal
